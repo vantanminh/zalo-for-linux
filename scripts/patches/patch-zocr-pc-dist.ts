@@ -41,7 +41,7 @@ function patch(source: string): string {
             throw new Error('OCR selection mousedown handler changed');
         }
         const handlerHead = new RegExp(
-            `^${escapeRegExp(handler)}=e=>\\{var [^;]+;const ([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\\.current;`,
+            `^${escapeRegExp(handler)}=e=>\\{var [^;]+;(?:if\\(1===e\\.button\\)return;)?const ([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\\.current;`,
         ).exec(source.slice(handlerIndex, handlerIndex + 512));
         if (!handlerHead) {
             throw new Error('OCR selection mousedown handler changed');

@@ -79,6 +79,22 @@ describe('Zalo runtime patches', () => {
         assert.equal(patched.changed, true);
         assert.equal(patched.content, 'if(!!0)return{enabled:!1}');
         assert.equal(ocr.patchMainContent(patched.content).changed, false, 'idempotent');
+
+        // Zalo 26.12.20 added an early middle-click return before `const i=l.current;`.
+        const overlay =
+            'o=new a.AdvancedRemoteConfigs(r.a,r.b,{validator:s}),l=()=>!0}' +
+            'className:"ocr-text-overlay";' +
+            'const u=e=>{var t,n,a,r;if(1===e.button)return;const i=l.current;return i};' +
+            'return i.addEventListener("mousedown",u,!0),()=>{i.removeEventListener("mousedown",u,!0),x()};' +
+            'if(t.dragging&&y&&a.contains(y.node)){z()}else t.selectAnchorOnMouseUp?w():q()';
+        const patchedOverlay = ocr.patch(overlay);
+        assert.ok(patchedOverlay.includes('let ocrGestureStarted=!1;'));
+        assert.ok(
+            patchedOverlay.includes(
+                'if(1===e.button)return;const i=l.current;ocrGestureStarted=0===e.button',
+            ),
+        );
+        assert.equal(ocr.patch(patchedOverlay), patchedOverlay, 'overlay patch idempotent');
     });
 
     it('starts both call signal queues idle and keeps calls off them', () => {
