@@ -1624,13 +1624,7 @@ fn paint_shape_annotation(painter: &Painter, annotation: &Annotation) {
 fn color_image(image: RgbaImage) -> Arc<ColorImage> {
     let (width, height) = image.dimensions();
     let mut raw = image.into_raw();
-    if raw
-        .as_slice()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .any(|pixel| pixel[3] != 255)
-    {
+    if raw.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 255) {
         premultiply(&mut raw);
     }
     let pixels = raw

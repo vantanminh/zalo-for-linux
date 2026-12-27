@@ -61,19 +61,6 @@ pub fn medium() -> FontFamily {
     FontFamily::Name(UI_FONT_MEDIUM.into())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn palette_matches_the_captured_windows_swatches() {
-        assert_eq!(PALETTE.len(), 4);
-        assert_ne!(PALETTE[0], PALETTE[1]);
-        assert_eq!(TOOL_BUTTON, ACTION_BUTTON);
-        assert_eq!(TOOL_BUTTON_HEIGHT, ACTION_BAR_HEIGHT);
-    }
-}
-
 /// Runtime chrome colours. `ZaloCap` ships a single dark theme; the desktop
 /// light/dark signal is not consulted.
 #[derive(Debug, Clone, Copy)]
@@ -89,5 +76,18 @@ impl Theme {
             border: Color32::from_rgb(61, 61, 61),
             selected_bg: BLACK,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn palette_matches_the_captured_windows_swatches() {
+        assert_eq!(PALETTE.len(), 4);
+        assert_ne!(PALETTE[0], PALETTE[1]);
+        assert_eq!(TOOL_BUTTON, ACTION_BUTTON);
+        assert_eq!(TOOL_BUTTON_HEIGHT, ACTION_BAR_HEIGHT);
     }
 }

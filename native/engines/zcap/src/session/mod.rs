@@ -1,7 +1,7 @@
 //! stdin command loop, capture worker and scroll-page stitching.
 
 use std::{
-    io::{BufRead, BufReader},
+    io::BufRead,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -59,7 +59,7 @@ pub fn spawn_reader(
             let stdin = std::io::stdin();
             let mut scroll: Option<ScrollSession> = None;
             let activity = Arc::new(AtomicU64::new(0));
-            for line in BufReader::new(stdin.lock()).lines() {
+            for line in stdin.lock().lines() {
                 let Ok(line) = line else { break };
                 let Some(request) = protocol::parse_request(&line) else {
                     log::warn("ignoring non-JSON request line");
