@@ -5,45 +5,29 @@ const assert = require('node:assert/strict');
 const {
     patchContent,
     patchInitSizeFallback,
-    collectEdits,
     isAlreadyPatched,
-    MIN_WINDOW_HEIGHT,
-    MIN_LOGIN_HEIGHT,
     ORIGINAL_INIT_SIZE_FALLBACK,
     PATCHED_INIT_SIZE_FALLBACK,
 } = require('../scripts/patches/patch-window-min-height');
+const { fitMinHeight, createWindowStateController } = require('../plugins/window-state');
 
-const SAMPLE_SIZE_CONSTANTS =
-    'const x={ENABLE_KEEP_WINDOW_SCREEN:w,SizeConstants:{DEFAULT_WIDTH:1e3,DEFAULT_HEIGHT:720,DEFAULT_CHILD_WIDTH:600,DEFAULT_CHILD_HEIGHT:680,DEFAULT_LOGIN_WIDTH:420,DEFAULT_LOGIN_HEIGHT:644,MIN_LOGIN_WIDTH:420,MIN_LOGIN_HEIGHT:620,DEFAULT_MIN_WIDTH:550,DEFAULT_MIN_HEIGHT:680,REGISTER_WIN_W:420,REGISTER_WIN_H:620},initSizeConfig:function(e,t){' +
-    ORIGINAL_INIT_SIZE_FALLBACK +
-    '}};';
+const SAMPLE_INIT_SIZE = `initSizeConfig:function(e,t){${ORIGINAL_INIT_SIZE_FALLBACK}};`;
 
 describe('patch-window-min-height', () => {
-    it('lowers main and login minimum heights while preserving widths and defaults', () => {
-        const result = patchContent(SAMPLE_SIZE_CONSTANTS);
-        assert.equal(result.status, 'patched');
-        assert.ok(result.content.includes(`DEFAULT_MIN_HEIGHT:${MIN_WINDOW_HEIGHT}`));
-        assert.ok(result.content.includes(`MIN_LOGIN_HEIGHT:${MIN_LOGIN_HEIGHT}`));
-        assert.ok(result.content.includes('DEFAULT_MIN_WIDTH:550'));
-        assert.ok(result.content.includes('MIN_LOGIN_WIDTH:420'));
-        assert.ok(result.content.includes('DEFAULT_WIDTH:1e3'));
-        assert.ok(result.content.includes('DEFAULT_HEIGHT:720'));
-        assert.ok(result.content.includes('DEFAULT_LOGIN_HEIGHT:644'));
-        assert.ok(result.content.includes(PATCHED_INIT_SIZE_FALLBACK));
-        assert.ok(!result.content.includes(ORIGINAL_INIT_SIZE_FALLBACK));
-        assert.equal(isAlreadyPatched(result.content), true);
-    });
+    it('clamps non-win32 initSizeConfig fallback to workArea dimensions and is idempotent', () => {
+        const first = patchContent(SAMPLE_INIT_SIZE);
+        assert.equal(first.status, 'patched');
+        assert.ok(first.content.includes(PATCHED_INIT_SIZE_FALLBACK));
+        assert.ok(!first.content.includes(ORIGINAL_INIT_SIZE_FALLBACK));
+        assert.equal(isAlreadyPatched(first.content), true);
 
-    it('is idempotent on already-patched content', () => {
-        const first = patchContent(SAMPLE_SIZE_CONSTANTS);
         const second = patchContent(first.content);
         assert.equal(second.status, 'already');
         assert.equal(second.content, first.content);
-        assert.equal(collectEdits(first.content).edits.length, 0);
         assert.equal(patchInitSizeFallback(first.content), first.content);
     });
 
-    it('clamps non-win32 initSizeConfig fallback to workArea dimensions', () => {
+    it('clamps saved dimensions to workArea in the patched fallback expression', () => {
         const fn = new Function(
             'e',
             't',
@@ -84,7 +68,72 @@ describe('patch-window-min-height', () => {
         assert.deepEqual(noArea, { a: 1000, s: 720 });
     });
 
-    it('throws when SizeConstants is missing', () => {
-        assert.throws(() => patchContent('const other={a:1};'), /SizeConstants object not found/);
+    it('throws when the initSizeConfig fallback pattern is missing', () => {
+        assert.throws(
+            () => patchContent('const other={a:1};'),
+            /initSizeConfig fallback pattern not found/,
+        );
+    });
+});
+
+describe('window-state fitMinHeight', () => {
+    function fakeScreen(scaleFactor, workAreaHeight) {
+        const display = {
+            scaleFactor,
+            workArea: { x: 0, y: 0, width: 1280, height: workAreaHeight },
+        };
+        return {
+            getDisplayMatching: () => display,
+            getPrimaryDisplay: () => display,
+        };
+    }
+
+    it('scales minimum height by display scaleFactor and clamps to workArea without magic numbers', () => {
+        // 100% scale on 1080p: unchanged
+        assert.equal(fitMinHeight(680, {}, fakeScreen(1, 1040)), 680);
+        // 125% scale on 1080p: 680 / 1.25 = 544
+        assert.equal(fitMinHeight(680, {}, fakeScreen(1.25, 816)), 544);
+        // 150% scale on 1080p: 680 / 1.5 = 453 (fits inside 672px workArea)
+        assert.equal(fitMinHeight(680, {}, fakeScreen(1.5, 672)), 453);
+        // 150% scale login window: 620 / 1.5 = 413
+        assert.equal(fitMinHeight(620, {}, fakeScreen(1.5, 672)), 413);
+        // 100% scale on a short screen: clamped to workArea.height
+        assert.equal(fitMinHeight(680, {}, fakeScreen(1, 560)), 560);
+        // Locked 1px minimum stays 1px
+        assert.equal(fitMinHeight(1, {}, fakeScreen(1.5, 672)), 1);
+    });
+
+    it('wraps setMinimumSize and adjusts initial minimum height on attach', () => {
+        const calls = [];
+        let minSize = [550, 680];
+        const win = {
+            isDestroyed: () => false,
+            isMaximized: () => false,
+            getNormalBounds: () => ({ x: 0, y: 0, width: 1000, height: 672 }),
+            getBounds: () => ({ x: 0, y: 0, width: 1000, height: 672 }),
+            getMinimumSize: () => minSize,
+            setMinimumSize: (w, h) => {
+                calls.push([w, h]);
+                minSize = [w, h];
+            },
+            hide: () => {},
+            unmaximize: () => {},
+            on: () => {},
+            once: () => {},
+        };
+        const controller = createWindowStateController({
+            screen: fakeScreen(1.5, 672),
+            stateFile: null,
+        });
+        controller.attach(win);
+        assert.deepEqual(minSize, [550, 453]);
+
+        // Subsequent calls from Zalo (e.g. login / chat switch) are scaled dynamically
+        win.setMinimumSize(420, 620);
+        assert.deepEqual(minSize, [420, 413]);
+        assert.deepEqual(calls, [
+            [550, 453],
+            [420, 413],
+        ]);
     });
 });

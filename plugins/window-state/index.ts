@@ -72,6 +72,23 @@ function fitToScreen(bounds, screen) {
     return { x, y, width, height };
 }
 
+// Scale a requested minimum window height by the display's scaleFactor and
+// clamp it to the display workArea so scaled displays (e.g. 150%) can shrink
+// the window vertically without relying on a hardcoded pixel floor.
+function fitMinHeight(minHeight, bounds, screen) {
+    if (!Number.isFinite(minHeight) || minHeight <= 1 || !screen) return minHeight;
+    const display =
+        (bounds && screen.getDisplayMatching && screen.getDisplayMatching(bounds)) ||
+        (screen.getPrimaryDisplay && screen.getPrimaryDisplay());
+    if (!display) return minHeight;
+    const scale = display.scaleFactor > 0 ? display.scaleFactor : 1;
+    const scaled = Math.round(minHeight / scale);
+    const workHeight = display.workArea && display.workArea.height;
+    const target =
+        workHeight > 0 ? Math.min(minHeight, scaled, workHeight) : Math.min(minHeight, scaled);
+    return Math.max(1, target);
+}
+
 function createWindowStateController({
     screen = null,
     // Native Wayland windows cannot be positioned, only sized and maximized.
@@ -245,6 +262,25 @@ function createWindowStateController({
             if (suppressUnmaximize) return undefined;
             return originalUnmaximize.apply(this, args);
         };
+        if (screen && typeof win.setMinimumSize === 'function') {
+            const originalSetMinimumSize = win.setMinimumSize;
+            win.setMinimumSize = function (width, height) {
+                const bounds = typeof this.getBounds === 'function' ? this.getBounds() : null;
+                return originalSetMinimumSize.call(
+                    this,
+                    width,
+                    fitMinHeight(height, bounds, screen),
+                );
+            };
+            if (typeof win.getMinimumSize === 'function') {
+                const [initMinW, initMinH] = win.getMinimumSize();
+                const bounds = typeof win.getBounds === 'function' ? win.getBounds() : null;
+                const fittedMinH = fitMinHeight(initMinH, bounds, screen);
+                if (fittedMinH < initMinH) {
+                    originalSetMinimumSize.call(win, initMinW, fittedMinH);
+                }
+            }
+        }
 
         normalBounds = win.getNormalBounds();
         maximized = win.isMaximized();
@@ -282,4 +318,4 @@ function createWindowStateController({
     };
 }
 
-module.exports = { createWindowStateController, fitToScreen };
+module.exports = { createWindowStateController, fitToScreen, fitMinHeight };

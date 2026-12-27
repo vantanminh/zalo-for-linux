@@ -357,12 +357,6 @@ async function runMainDistGroup() {
                         patchTitlebarLinux.collectEdits(content, root),
                 },
                 {
-                    name: 'patch-window-min-height',
-                    isAlreadyPatched: (content) => patchWindowMinHeight.isAlreadyPatched(content),
-                    collectEdits: ({ content, root }) =>
-                        patchWindowMinHeight.collectEdits(content, root),
-                },
-                {
                     name: 'patch-linux-guards',
                     isAlreadyPatched: (content) =>
                         content.includes(patchLinuxGuards.PLATFORM_GUARD),
@@ -399,7 +393,7 @@ async function runMainDistGroup() {
                     }),
                 },
                 {
-                    name: 'patch-window-min-height-fallback',
+                    name: 'patch-window-min-height',
                     transform: ({ content }) => ({
                         content: patchWindowMinHeight.patchInitSizeFallback(content),
                     }),
@@ -506,14 +500,6 @@ function runCompactAppGroup() {
         targetPath: compactAppPath,
         astSteps: [
             {
-                name: 'patch-window-min-height',
-                isAlreadyPatched: (content) =>
-                    !content.includes('SizeConstants:') ||
-                    patchWindowMinHeight.isAlreadyPatched(content),
-                collectEdits: ({ content, root }) =>
-                    patchWindowMinHeight.collectEdits(content, root),
-            },
-            {
                 name: 'patch-quit-no-show',
                 isAlreadyPatched: patchQuitNoShow.isAlreadyPatched,
                 collectEdits: ({ content, root }) => patchQuitNoShow.collectEdits(content, root),
@@ -521,7 +507,7 @@ function runCompactAppGroup() {
         ],
         contentSteps: [
             {
-                name: 'patch-window-min-height-fallback',
+                name: 'patch-window-min-height',
                 transform: ({ content }) => ({
                     content: patchWindowMinHeight.patchInitSizeFallback(content),
                 }),
